@@ -1,10 +1,11 @@
-use crate::cruby::{self, rb_bug_panic_hook, EcPtr, Qnil, VALUE};
+use crate::cruby::{self, rb_bug_panic_hook, EcPtr, Qnil, VALUE, IseqPtr};
 use crate::cruby_methods;
 use crate::invariants::Invariants;
 use crate::options::Options;
 use crate::asm::CodeBlock;
 use crate::backend::lir::{asm_comment, Assembler, C_RET_OPND};
 use crate::virtualmem::CodePtr;
+use std::collections::HashSet;
 
 #[allow(non_upper_case_globals)]
 #[unsafe(no_mangle)]
@@ -34,6 +35,8 @@ pub struct ZJITState {
 
     /// Trampoline to propagate a callee's side exit to the caller
     exit_trampoline: Option<CodePtr>,
+
+    compiled_iseqs: HashSet<IseqPtr>,
 }
 
 /// Private singleton instance of the codegen globals
@@ -89,6 +92,7 @@ impl ZJITState {
             assert_compiles: false,
             method_annotations: cruby_methods::init(),
             exit_trampoline: None,
+            compiled_iseqs: HashSet::new(),
         };
         unsafe { ZJIT_STATE = Some(zjit_state); }
 
@@ -163,7 +167,6 @@ pub extern "C" fn rb_zjit_init(options: *const u8) {
 
         let options = unsafe { Box::from_raw(options as *mut Options) };
         ZJITState::init(*options);
-        std::mem::drop(options);
 
         rb_bug_panic_hook();
 
@@ -183,4 +186,17 @@ pub extern "C" fn rb_zjit_init(options: *const u8) {
 pub extern "C" fn rb_zjit_assert_compiles(_ec: EcPtr, _self: VALUE) -> VALUE {
     ZJITState::enable_assert_compiles();
     Qnil
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rb_zjit_free_at_exit() {
+    eprintln!("ZJIT: Freeing ZJIT state at exit 1");
+    if let Some(state) = unsafe { ZJIT_STATE.as_mut() } {
+        if let Some(file_name) = state.options.save_compiled_iseqs {
+            // Write all the ISEQs to the log
+            for iseq in &state.compiled_iseqs {
+                let iseq_name = iseq_get_location(iseq);
+            }
+        }
+    }
 }

@@ -1,5 +1,6 @@
 use std::{ffi::{CStr, CString}, ptr::null};
 use std::os::raw::{c_char, c_int, c_uint};
+use std::collections::HashSet;
 
 /// Number of calls to start profiling YARV instructions.
 /// They are profiled `rb_zjit_call_threshold - rb_zjit_profile_threshold` times,
@@ -14,7 +15,7 @@ pub static mut rb_zjit_profile_threshold: u64 = 1;
 #[allow(non_upper_case_globals)]
 pub static mut rb_zjit_call_threshold: u64 = 2;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Options {
     /// Number of times YARV instructions should be profiled.
     pub num_profiles: u8,
@@ -33,6 +34,12 @@ pub struct Options {
 
     /// Dump all compiled machine code.
     pub dump_disasm: bool,
+
+    /// List of ISEQs that can be compiled, identified by their iseq_get_location()
+    pub allowed_iseqs: Option<HashSet<String>>,
+
+    /// Path to a file where compiled ISEQs will be saved on shutdown.
+    pub save_compiled_iseqs: Option<String>,
 }
 
 /// Return an Options with default values
@@ -44,6 +51,8 @@ pub fn init_options() -> Options {
         dump_hir_opt: None,
         dump_lir: false,
         dump_disasm: false,
+        allowed_iseqs: None,
+        save_compiled_iseqs: None,
     }
 }
 
@@ -91,6 +100,26 @@ pub extern "C" fn rb_zjit_init_options() -> *const u8 {
 pub extern "C" fn rb_zjit_parse_option(options: *const u8, str_ptr: *const c_char) -> bool {
     let options = unsafe { &mut *(options as *mut Options) };
     parse_option(options, str_ptr).is_some()
+}
+
+fn parse_jit_list(path_like: &str) -> HashSet<String> {
+    // Read lines from the file
+    let mut result = HashSet::new();
+    if let Ok(lines) = std::fs::read_to_string(path_like) {
+        for line in lines.lines() {
+            let trimmed = line.trim();
+            if !trimmed.is_empty() {
+                result.insert(trimmed.to_string());
+            }
+        }
+    } else {
+        eprintln!("Failed to read JIT list from '{}'", path_like);
+    }
+    eprintln!("JIT list:");
+    for item in &result {
+        eprintln!("  {}", item);
+    }
+    result
 }
 
 /// Expected to receive what comes after the third dash in "--zjit-*".
@@ -142,6 +171,9 @@ fn parse_option(options: &mut Options, str_ptr: *const std::os::raw::c_char) -> 
         ("dump-lir", "") => options.dump_lir = true,
 
         ("dump-disasm", "") => options.dump_disasm = true,
+
+        ("allowed-iseqs", _) if opt_val != "" => options.allowed_iseqs = Some(parse_jit_list(opt_val)),
+        ("save-compiled-iseqs", _) if opt_val != "" => options.save_compiled_iseqs = Some(opt_val.into()),
 
         _ => return None, // Option name not recognized
     }

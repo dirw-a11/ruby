@@ -3228,6 +3228,9 @@ ruby_vm_destruct(rb_vm_t *vm)
 #if USE_YJIT
             rb_yjit_free_at_exit();
 #endif
+#if USE_ZJIT
+            rb_zjit_free_at_exit();
+#endif
         }
     }
     RUBY_FREE_LEAVE("vm");
