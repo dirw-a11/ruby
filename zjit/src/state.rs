@@ -195,7 +195,7 @@ pub extern "C" fn rb_zjit_free_at_exit() {
         if let Some(file_name) = state.options.save_compiled_iseqs {
             // Write all the ISEQs to the log
             for iseq in &state.compiled_iseqs {
-                let iseq_name = iseq_get_location(iseq);
+                // let iseq_name = iseq_get_location(iseq);
             }
         }
     }
