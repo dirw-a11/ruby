@@ -192,7 +192,7 @@ pub extern "C" fn rb_zjit_assert_compiles(_ec: EcPtr, _self: VALUE) -> VALUE {
 pub extern "C" fn rb_zjit_free_at_exit() {
     eprintln!("ZJIT: Freeing ZJIT state at exit 1");
     if let Some(state) = unsafe { ZJIT_STATE.as_mut() } {
-        if let Some(file_name) = state.options.save_compiled_iseqs {
+        if let Some(file_name) = &state.options.save_compiled_iseqs {
             // Write all the ISEQs to the log
             for iseq in &state.compiled_iseqs {
                 // let iseq_name = iseq_get_location(iseq);
