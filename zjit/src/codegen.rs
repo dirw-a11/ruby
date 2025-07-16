@@ -141,7 +141,12 @@ fn gen_iseq_entry_point(iseq: IseqPtr) -> *const u8 {
     cb.mark_all_executable();
 
     // Return a JIT code address or a null pointer
-    start_ptr.map(|start_ptr| start_ptr.raw_ptr(cb)).unwrap_or(std::ptr::null())
+    let ptr = start_ptr.map(|start_ptr| start_ptr.raw_ptr(cb)).unwrap_or(std::ptr::null());
+    if !ptr.is_null() && ZJITState::should_save_compiled_iseqs() {
+        let iseq_name = iseq_get_location(iseq, 0);
+        ZJITState::log_compile(iseq_name);
+    }
+    ptr
 }
 
 /// Compile a JIT entry

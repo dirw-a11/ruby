@@ -1,4 +1,4 @@
-use crate::cruby::{self, rb_bug_panic_hook, EcPtr, Qnil, VALUE, IseqPtr};
+use crate::cruby::{self, rb_bug_panic_hook, EcPtr, Qnil, VALUE};
 use crate::cruby_methods;
 use crate::invariants::Invariants;
 use crate::options::Options;
@@ -36,7 +36,7 @@ pub struct ZJITState {
     /// Trampoline to propagate a callee's side exit to the caller
     exit_trampoline: Option<CodePtr>,
 
-    compiled_iseqs: HashSet<IseqPtr>,
+    compiled_iseqs: HashSet<String>,
 }
 
 /// Private singleton instance of the codegen globals
@@ -155,6 +155,14 @@ impl ZJITState {
     pub fn get_exit_trampoline() -> CodePtr {
         ZJITState::get_instance().exit_trampoline.unwrap()
     }
+
+    pub fn should_save_compiled_iseqs() -> bool {
+        ZJITState::get_instance().options.save_compiled_iseqs.is_some()
+    }
+
+    pub fn log_compile(iseq_name: String) {
+        ZJITState::get_instance().compiled_iseqs.insert(iseq_name);
+    }
 }
 
 /// Initialize ZJIT, given options allocated by rb_zjit_init_options()
@@ -190,12 +198,21 @@ pub extern "C" fn rb_zjit_assert_compiles(_ec: EcPtr, _self: VALUE) -> VALUE {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rb_zjit_free_at_exit() {
-    eprintln!("ZJIT: Freeing ZJIT state at exit 1");
     if let Some(state) = unsafe { ZJIT_STATE.as_mut() } {
         if let Some(file_name) = &state.options.save_compiled_iseqs {
-            // Write all the ISEQs to the log
+            // Write all the ISEQs to file-name
+            use std::io::Write;
+            let mut file = match std::fs::File::create(file_name) {
+                Ok(f) => f,
+                Err(e) => {
+                    eprintln!("ZJIT: Failed to create file '{}': {}", file_name, e);
+                    return;
+                }
+            };
             for iseq in &state.compiled_iseqs {
-                // let iseq_name = iseq_get_location(iseq);
+                if let Err(e) = writeln!(file, "{}", iseq) {
+                    eprintln!("ZJIT: Failed to write to file '{}': {}", file_name, e);
+                }
             }
         }
     }
